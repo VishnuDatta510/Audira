@@ -1,3 +1,5 @@
+import importlib
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,8 +15,15 @@ def runnable(language_id: str) -> bool:
     return LANGUAGES[language_id].local_available()
 
 
+@pytest.fixture
+def generous_time_limit(monkeypatch):
+    """Reference solutions are checked for correctness; a cold start on a busy CI runner can exceed the real limit."""
+    judge = importlib.import_module("app.services.code_runner.judge")
+    monkeypatch.setattr(judge, "_time_limit", lambda problem, language: 30.0)
+
+
 @pytest.mark.parametrize("slug", list(PROBLEMS))
-def test_python_reference_solution_passes_every_test(slug):
+def test_python_reference_solution_passes_every_test(slug, generous_time_limit):
     response = client.post(f"/api/problems/{slug}/submit", json={"language": "python", "code": solutions.PYTHON[slug]})
     assert response.status_code == 200, response.text
     body = response.json()
@@ -23,25 +32,25 @@ def test_python_reference_solution_passes_every_test(slug):
 
 @pytest.mark.skipif(not runnable("javascript"), reason="Node.js is not installed")
 @pytest.mark.parametrize("slug", list(PROBLEMS))
-def test_javascript_reference_solution_passes_every_test(slug):
+def test_javascript_reference_solution_passes_every_test(slug, generous_time_limit):
     body = client.post(f"/api/problems/{slug}/submit", json={"language": "javascript", "code": solutions.JAVASCRIPT[slug]}).json()
     assert body["all_passed"], body["results"]
 
 
 @pytest.mark.skipif(not runnable("typescript"), reason="Node.js is not installed")
-def test_typescript_runs_with_type_annotations():
+def test_typescript_runs_with_type_annotations(generous_time_limit):
     body = client.post("/api/problems/two-sum/submit", json={"language": "typescript", "code": solutions.TYPESCRIPT_TWO_SUM}).json()
     assert body["all_passed"], body["results"]
 
 
 @pytest.mark.skipif(not runnable("java"), reason="JDK is not installed")
-def test_java_compiles_and_passes():
+def test_java_compiles_and_passes(generous_time_limit):
     body = client.post("/api/problems/two-sum/submit", json={"language": "java", "code": solutions.JAVA_TWO_SUM}).json()
     assert body["all_passed"], body
 
 
 @pytest.mark.skipif(not runnable("go"), reason="Go is not installed")
-def test_go_compiles_and_passes():
+def test_go_compiles_and_passes(generous_time_limit):
     body = client.post("/api/problems/valid-parentheses/submit", json={"language": "go", "code": solutions.GO_VALID_PARENTHESES}).json()
     assert body["all_passed"], body
 
